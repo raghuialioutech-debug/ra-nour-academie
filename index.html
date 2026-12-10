@@ -49,7 +49,7 @@ footer a{color:var(--g)}
 <nav><a href="#accueil">Accueil</a><a href="#formations">Formations</a><a href="#espace" id="navUser">Connexion</a></nav>
 </div></header>
 <main id="app"></main>
-<footer>© Académie R-A Nour · Conakry, Guinée · <a href="mailto:raghuialioutech@gmail.com">raghuialioutech@gmail.com</a></footer>
+<footer><p><a href="#apropos">À propos</a> · <a href="#faq">FAQ</a> · <a href="#contact">Contact</a> · <a href="#mentions">Mentions légales</a> · <a href="#confidentialite">Confidentialité</a></p>© Académie R-A Nour · Conakry, Guinée · <a href="mailto:raghuialioutech@gmail.com">raghuialioutech@gmail.com</a></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
 <script>
@@ -127,10 +127,13 @@ function login(){
   <form id="f"><div id="nm" style="display:none"><label>Nom complet</label><input id="name" autocomplete="name"></div>
   <label>Email</label><input id="email" type="email" required autocomplete="email">
   <label>Mot de passe</label><input id="pw" type="password" minlength="8" required autocomplete="current-password">
-  <button class="btn" style="width:100%" id="go">Se connecter</button></form></div>`;
+  <button class="btn" style="width:100%" id="go">Se connecter</button></form>
+  <p style="text-align:center"><a href="#" id="fg">Mot de passe oublié ?</a></p>
+  <p class="mu" style="text-align:center;font-size:.8rem">En créant un compte, tu acceptes la <a href="#confidentialite">politique de confidentialité</a>.</p></div>`;
   let signup=false;
   const tab=s=>{signup=s;$("#t1").className=s?"":"on";$("#t2").className=s?"on":"";$("#nm").style.display=s?"block":"none";$("#go").textContent=s?"Créer mon compte":"Se connecter"};
   $("#t1").onclick=()=>tab(false);$("#t2").onclick=()=>tab(true);
+  $("#fg").onclick=async e=>{e.preventDefault();const em=$("#email").value.trim();if(!em)return msg($("#m"),"Écris d’abord ton email dans la case Email.",1);const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+"/"});error?msg($("#m"),error.message,1):msg($("#m"),"Si ce compte existe, un email de réinitialisation vient d’être envoyé.")};
   $("#f").onsubmit=async e=>{
     e.preventDefault();const m=$("#m");const email=$("#email").value.trim(),pw=$("#pw").value;
     if(signup){
@@ -154,13 +157,23 @@ async function espace(){
   <button class="btn alt sm" id="out">Se déconnecter</button></div><div id="zone"></div>`;
   $("#out").onclick=async()=>{await sb.auth.signOut();await loadUser();location.hash="#accueil";route()};
   const z=$("#zone");
-  const mine=await sb.from("enrollments").select("status,courses(title)").eq("user_id",user.id);
-  z.innerHTML=`<h2>Mes inscriptions</h2>`+(mine.data?.length?`<div class="grid">${mine.data.map(e=>`<div class="card"><h3>${esc(e.courses?.title)}</h3><span class="tag">${ST[e.status]}</span></div>`).join("")}</div>`:`<p class="mu">Aucune inscription pour le moment.</p>`);
+  const mine=await sb.from("enrollments").select("status,courses(id,title)").eq("user_id",user.id);
+  z.innerHTML=`<h2>Mes inscriptions</h2>`+(mine.data?.length?`<div class="grid">${mine.data.map(e=>`<div class="card"><h3>${esc(e.courses?.title)}</h3><span class="tag">${ST[e.status]}</span><div class="row"><a class="btn alt sm" href="#formation/${e.courses?.id}">Ouvrir la formation</a></div></div>`).join("")}</div>`:`<p class="mu">Aucune inscription pour le moment.</p>`);
+  const an=await sb.from("announcements").select("title,body,created_at").order("created_at",{ascending:false}).limit(5);
+  z.insertAdjacentHTML("beforeend",`<h2>Annonces</h2>`+(an.data?.length?an.data.map(a=>`<div class="card" style="margin-bottom:8px"><h3>${esc(a.title)}</h3><p style="white-space:pre-wrap">${esc(a.body)}</p><span class="mu">${new Date(a.created_at).toLocaleDateString("fr-FR")}</span></div>`).join(""):`<p class="mu">Aucune annonce pour le moment.</p>`));
+  if(role==="trainer"){
+    z.insertAdjacentHTML("beforeend",`<h2>Mes formations (formateur)</h2><div id="cl"></div>`);
+    sb.from("courses").select("id,title,published").eq("trainer_id",user.id).order("created_at").then(r=>{$("#cl").innerHTML=(r.data||[]).map(c=>`<div class="card" style="margin-bottom:8px"><a href="#formation/${c.id}">${esc(c.title)}</a> <span class="tag">${c.published?"Publiée":"Brouillon"}</span></div>`).join("")||`<p class="mu">Aucune formation ne t’est attribuée.</p>`});
+  }
+  if(role!=="admin"){
+    z.insertAdjacentHTML("beforeend",`<h2>Contacter l’administration</h2><div class="card"><div id="mm"></div><textarea id="mb" rows="3" placeholder="Ton message"></textarea><button class="btn sm" id="ms">Envoyer</button></div>`);
+    $("#ms").onclick=async()=>{const b=$("#mb").value.trim();if(!b)return;const {error}=await sb.from("messages").insert({sender_id:user.id,body:b});if(error)return msg($("#mm"),error.message,1);msg($("#mm"),"Message envoyé. L’administration te répondra, par exemple sur WhatsApp.");$("#mb").value=""};
+  }
   if(role==="admin")admin(z);
 }
 
 async function admin(z){
-  z.insertAdjacentHTML("beforeend",`<h2>Administration</h2><div id="pend"></div><h3 style="color:var(--g)">Toutes les formations</h3><div id="cl"></div><h2>Créer une formation</h2>
+  z.insertAdjacentHTML("beforeend",`<h2>Administration</h2><div id="pend"></div><h3 style="color:var(--g)">Messages reçus</h3><div id="ml"></div><h3 style="color:var(--g)">Toutes les formations</h3><div id="cl"></div><h2>Publier une annonce</h2><div class="card"><div id="am"></div><form id="af"><label>Titre</label><input id="at" required><label>Message</label><textarea id="ab" rows="3"></textarea><button class="btn sm">Publier l’annonce</button></form></div><h2>Créer une formation</h2>
   <div class="card"><form id="cf"><div id="cm"></div>
   <label>Titre</label><input id="ct" required>
   <label>Domaine</label><select id="cc">${CATS.map(c=>`<option>${esc(c[0])}</option>`).join("")}</select>
@@ -175,6 +188,7 @@ async function admin(z){
     if(error)return msg($("#cm"),error.message,1);
     msg($("#cm"),"Formation créée.");$("#cf").reset();
   };
+  $("#af").onsubmit=async e=>{e.preventDefault();const {error}=await sb.from("announcements").insert({title:$("#at").value.trim(),body:$("#ab").value.trim(),author_id:user.id});if(error)return msg($("#am"),error.message,1);msg($("#am"),"Annonce publiée.");$("#af").reset()};
   const load=async()=>{
     const {data,error}=await sb.from("enrollments").select("id,created_at,profiles(full_name,phone),courses(title)").eq("status","pending").order("created_at");
     const p=$("#pend");
@@ -186,6 +200,7 @@ async function admin(z){
     });
   };
   load();
+  sb.from("messages").select("body,created_at,profiles!sender_id(full_name)").is("recipient_id",null).order("created_at",{ascending:false}).limit(20).then(r=>{$("#ml").innerHTML=r.error?`<div class="msg err">${esc(r.error.message)}</div>`:(r.data||[]).map(m=>`<div class="card" style="margin-bottom:8px"><b>${esc(m.profiles?.full_name||"Utilisateur")}</b> <span class="mu">${new Date(m.created_at).toLocaleDateString("fr-FR")}</span><p style="white-space:pre-wrap">${esc(m.body)}</p></div>`).join("")||`<p class="mu">Aucun message.</p>`});
   sb.from("courses").select("id,title,published").order("created_at").then(r=>{$("#cl").innerHTML=(r.data||[]).map(c=>`<div class="card" style="margin-bottom:8px"><a href="#formation/${c.id}">${esc(c.title)}</a> <span class="tag">${c.published?"Publiée":"Brouillon"}</span></div>`).join("")||`<p class="mu">Aucune formation.</p>`});
 }
 
@@ -216,32 +231,80 @@ async function course(id){
   const mods=mo.data||[],ls=le.data||[],done=new Set((pr.data||[]).map(p=>p.lesson_id));
   const owner=!!profile&&(profile.role==="admin"||c.trainer_id===user.id);
   const access=owner||en.data?.status==="approved";
+  const lv=access?(await sb.from("live_sessions").select("*").eq("course_id",id).order("starts_at")).data||[]:[];
+  const ex=access?(await sb.from("exercises").select("*").eq("course_id",id)).data||[]:[];
+  const sub=access?(await sb.from("exercise_submissions").select(owner?"*,profiles(full_name)":"*").eq("course_id",id)).data||[]:[];
   const pct=ls.length?Math.round(100*ls.filter(l=>done.has(l.id)).length/ls.length):0;
   const obj=(c.objectives||"").split("\n").filter(x=>x.trim());
   let h=`<a href="#formations">← Formations</a><h2 style="margin-top:12px">${esc(c.title)}</h2><span class="tag">${esc(c.category)}</span><p>${esc(c.summary)}</p>`;
+  if(owner)h+=`<p><span class="tag">${c.published?"Publiée":"Brouillon"}</span> <button class="btn sm alt" id="pub">${c.published?"Dépublier cette formation":"Publier cette formation"}</button></p>`;
   if(c.cover_url)h+=cov(c);
   if(obj.length)h+=`<div class="card"><h3>Objectifs</h3><ul>${obj.map(o=>`<li>${esc(o)}</li>`).join("")}</ul></div>`;
   if(access)h+=`<div class="msg">Ta progression : ${pct} %</div>`;
   else h+=`<div class="msg">${en.data?.status==="pending"?"Ta demande est en attente de validation.":"Inscris-toi pour accéder aux leçons."}</div><button class="btn" id="wa">S’inscrire par WhatsApp</button>`;
-  h+=`<h2>Programme</h2>`+(mods.length?mods.map(m=>`<div class="card" style="margin-bottom:10px"><h3>${esc(m.title)}</h3>`+(access?ls.filter(l=>l.module_id===m.id).map(l=>{const y=ytId(l.youtube_id);return `<details style="margin:6px 0"><summary>${done.has(l.id)?"✓ ":""}${esc(l.title)}</summary>${y?`<iframe loading="lazy" style="width:100%;aspect-ratio:16/9;border:0;margin:8px 0" src="https://www.youtube-nocookie.com/embed/${y}" allowfullscreen></iframe>`:""}<p style="white-space:pre-wrap">${esc(l.content)}</p>${done.has(l.id)?"":`<button class="btn sm done" data-l="${l.id}">Marquer comme terminé</button>`}</details>`}).join(""):`<p class="mu">Contenu réservé aux inscrits validés.</p>`)+`</div>`).join(""):`<p class="mu">Le programme sera bientôt disponible.</p>`);
+  if(access)h+=`<h2>Séances en direct</h2>`+(lv.length?lv.map(s=>`<div class="card" style="margin-bottom:8px"><b>${esc(s.title)}</b><br><span class="mu">${new Date(s.starts_at).toLocaleString("fr-FR",{dateStyle:"full",timeStyle:"short"})}</span>${/^https:\/\//.test(s.link||"")?`<div class="row"><a class="btn sm" href="${esc(s.link)}" target="_blank" rel="noopener">Rejoindre la séance</a></div>`:""}</div>`).join(""):`<p class="mu">Aucune séance programmée pour le moment.</p>`);
+  h+=`<h2>Programme</h2>`+(mods.length?mods.map(m=>`<div class="card" style="margin-bottom:10px"><h3>${esc(m.title)}</h3>`+(access?ls.filter(l=>l.module_id===m.id).map(l=>{const y=ytId(l.youtube_id);return `<details style="margin:6px 0"><summary>${done.has(l.id)?"✓ ":""}${esc(l.title)}</summary>${y?`<iframe loading="lazy" style="width:100%;aspect-ratio:16/9;border:0;margin:8px 0" src="https://www.youtube-nocookie.com/embed/${y}" allowfullscreen></iframe>`:""}<p style="white-space:pre-wrap">${esc(l.content)}</p>${owner?`<div class="card" style="background:#fbf7ea"><label>Lien YouTube</label><input class="ely" data-l="${l.id}" placeholder="https://youtu.be/..." value="${y?"https://youtu.be/"+y:""}"><label>Texte de la leçon</label><textarea class="elc" data-l="${l.id}" rows="3">${esc(l.content)}</textarea><button class="btn sm alt sy" data-l="${l.id}">Enregistrer la leçon</button></div>`:""}${done.has(l.id)?"":`<button class="btn sm done" data-l="${l.id}">Marquer comme terminé</button>`}</details>`}).join(""):`<p class="mu">Contenu réservé aux inscrits validés.</p>`)+`</div>`).join(""):`<p class="mu">Le programme sera bientôt disponible.</p>`);
+  const exs=ex.map(e=>{
+    const mine=sub.find(s=>s.exercise_id===e.id&&s.user_id===user?.id);let b="";
+    if(owner){const ss=sub.filter(s=>s.exercise_id===e.id);b=ss.length?ss.map(s=>`<div class="card" style="background:#fbf7ea;margin-top:8px"><b>${esc(s.profiles?.full_name||"Étudiant")}</b><p style="white-space:pre-wrap">${esc(s.answer)}</p><input class="gs" data-s="${s.id}" type="number" step="0.5" placeholder="Note" value="${s.score??""}"><input class="gf" data-s="${s.id}" placeholder="Commentaire" value="${esc(s.feedback)}"><button class="btn sm alt gr" data-s="${s.id}">Enregistrer la note</button></div>`).join(""):`<p class="mu">Aucune réponse pour le moment.</p>`}
+    else if(mine)b=`<p><b>Ta réponse :</b></p><p style="white-space:pre-wrap">${esc(mine.answer)}</p>${mine.score!=null||mine.feedback?`<div class="msg">Note : ${mine.score??"—"}${mine.feedback?" · "+esc(mine.feedback):""}</div>`:`<p class="mu">En attente de correction.</p>`}`;
+    else b=`<textarea class="xa" data-e="${e.id}" rows="4" placeholder="Ta réponse"></textarea><button class="btn sm sx" data-e="${e.id}">Envoyer ma réponse</button>`;
+    return `<div class="card" style="margin-bottom:10px"><h3>${esc(e.title)}</h3><p style="white-space:pre-wrap">${esc(e.instructions)}</p>${b}</div>`}).join("");
+  if(access)h+=`<h2>Exercices</h2>`+(exs||`<p class="mu">Aucun exercice pour le moment.</p>`);
   if(owner)h+=`<h2>Gérer le contenu</h2><div class="card"><div id="om"></div><label>Image de couverture</label><input type="file" id="ni" accept="image/*"><button class="btn sm" id="nb" type="button">Enregistrer l’image</button><hr><form id="fm"><label>Nouveau module</label><input id="mt" required><button class="btn sm">Ajouter le module</button></form></div>
-  <div class="card" style="margin-top:10px"><form id="fl"><label>Module</label><select id="lm">${mods.map(m=>`<option value="${m.id}">${esc(m.title)}</option>`).join("")}</select><label>Titre de la leçon</label><input id="lt" required><label>Lien YouTube</label><input id="ly" placeholder="https://youtu.be/..."><label>Texte de la leçon</label><textarea id="lc" rows="3"></textarea><button class="btn sm">Ajouter la leçon</button></form></div>`;
+  <div class="card" style="margin-top:10px"><form id="fl"><label>Module</label><select id="lm">${mods.map(m=>`<option value="${m.id}">${esc(m.title)}</option>`).join("")}</select><label>Titre de la leçon</label><input id="lt" required><label>Lien YouTube</label><input id="ly" placeholder="https://youtu.be/..."><label>Texte de la leçon</label><textarea id="lc" rows="3"></textarea><button class="btn sm">Ajouter la leçon</button></form></div>
+  <div class="card" style="margin-top:10px"><form id="fs"><label>Séance en direct : titre</label><input id="st" required><label>Date et heure</label><input id="sd" type="datetime-local" required><label>Lien (https://…)</label><input id="sl" placeholder="https://meet.google.com/..."><button class="btn sm">Programmer la séance</button></form></div>
+  <div class="card" style="margin-top:10px"><form id="fe"><label>Exercice : titre</label><input id="et" required><label>Consigne</label><textarea id="ei" rows="3"></textarea><button class="btn sm">Ajouter l’exercice</button></form></div>`;
   app.innerHTML=h;
   const wb=$("#wa");
   if(wb)wb.onclick=()=>{window.open(waCourse(c.title),"_blank");if(user&&!en.data)sb.from("enrollments").insert({user_id:user.id,course_id:id}).then(()=>{})};
+  app.querySelectorAll(".sx").forEach(b=>b.onclick=async()=>{const a=app.querySelector(`.xa[data-e="${b.dataset.e}"]`).value.trim();if(!a)return;const {error}=await sb.from("exercise_submissions").insert({exercise_id:b.dataset.e,course_id:id,user_id:user.id,answer:a});error?b.insertAdjacentHTML("afterend",`<div class="msg err">${esc(error.message)}</div>`):course(id)});
+  app.querySelectorAll(".gr").forEach(b=>b.onclick=async()=>{const s=b.dataset.s,v=app.querySelector(`.gs[data-s="${s}"]`).value;const {error}=await sb.from("exercise_submissions").update({score:v===""?null:Number(v),feedback:app.querySelector(`.gf[data-s="${s}"]`).value.trim()||null}).eq("id",s);error?b.insertAdjacentHTML("afterend",`<div class="msg err">${esc(error.message)}</div>`):course(id)});
   app.querySelectorAll(".done").forEach(b=>b.onclick=async()=>{await sb.from("lesson_progress").insert({user_id:user.id,lesson_id:b.dataset.l,course_id:id});course(id)});
   if(owner){
+    $("#fe").onsubmit=async e=>{e.preventDefault();const {error}=await sb.from("exercises").insert({course_id:id,title:$("#et").value.trim(),instructions:$("#ei").value.trim()});error?msg($("#om"),error.message,1):course(id)};
+    $("#fs").onsubmit=async e=>{e.preventDefault();const l=$("#sl").value.trim();if(l&&!/^https:\/\//.test(l))return msg($("#om"),"Le lien doit commencer par https://",1);const {error}=await sb.from("live_sessions").insert({course_id:id,title:$("#st").value.trim(),starts_at:new Date($("#sd").value).toISOString(),link:l||null,created_by:user.id});error?msg($("#om"),error.message,1):course(id)};
+    $("#pub").onclick=async()=>{const {error}=await sb.from("courses").update({published:!c.published}).eq("id",id);error?msg($("#om"),error.message,1):course(id)};
+    app.querySelectorAll(".sy").forEach(b=>b.onclick=async()=>{
+      const l=b.dataset.l,inp=app.querySelector(`.ely[data-l="${l}"]`),v=inp.value.trim();
+      if(v&&!ytId(v)){inp.style.borderColor="#b91c1c";inp.value="";inp.placeholder="Lien YouTube non reconnu";return}
+      const {error}=await sb.from("lessons").update({youtube_id:ytId(v)||null,content:app.querySelector(`.elc[data-l="${l}"]`).value.trim()}).eq("id",l);
+      error?msg($("#om"),error.message,1):course(id);
+    });
     $("#nb").onclick=async()=>{const f=$("#ni").files[0];if(!f)return msg($("#om"),"Choisis une image.",1);try{const u=await upCover(f);const {error}=await sb.from("courses").update({cover_url:u}).eq("id",id);if(error)throw error;course(id)}catch(x){msg($("#om"),x.message,1)}};
     $("#fm").onsubmit=async e=>{e.preventDefault();const {error}=await sb.from("modules").insert({course_id:id,title:$("#mt").value.trim(),position:mods.length});error?msg($("#om"),error.message,1):course(id)};
     $("#fl").onsubmit=async e=>{e.preventDefault();const mid=$("#lm").value;if(!mid)return msg($("#om"),"Crée d’abord un module.",1);const y=$("#ly").value.trim();if(y&&!ytId(y))return msg($("#om"),"Lien YouTube non reconnu.",1);const {error}=await sb.from("lessons").insert({course_id:id,module_id:mid,title:$("#lt").value.trim(),youtube_id:ytId(y),content:$("#lc").value.trim(),position:ls.filter(l=>l.module_id===mid).length});error?msg($("#om"),error.message,1):course(id)};
   }
 }
 
+let rec=false;
+sb.auth.onAuthStateChange(ev=>{if(ev==="PASSWORD_RECOVERY"){rec=true;recover()}});
+function recover(){
+  app.innerHTML=`<div class="box"><h2>Nouveau mot de passe</h2><div id="m"></div><form id="f"><label>Nouveau mot de passe (8 caractères minimum)</label><input id="pw" type="password" minlength="8" required autocomplete="new-password"><button class="btn" style="width:100%">Enregistrer</button></form></div>`;
+  $("#f").onsubmit=async e=>{e.preventDefault();const {error}=await sb.auth.updateUser({password:$("#pw").value});if(error)return msg($("#m"),error.message,1);rec=false;await loadUser();location.hash="#espace";route()};
+}
+const PAGES=Object.assign(Object.create(null),{
+apropos:`<h2>À propos de l’académie</h2><div class="card"><p>L’Académie R-A Nour est un projet éducatif basé à Conakry, en Guinée. Sa mission : accompagner les jeunes, les étudiants, les débutants et les entrepreneurs dans l’acquisition de compétences utiles pour leur avenir professionnel, personnel et spirituel.</p><p>Nous associons compétences numériques, leadership, développement personnel et éducation aux valeurs islamiques : bon comportement, discipline, patience, honnêteté, responsabilité et respect des autres.</p><p>Notre ambition : une académie en ligne accessible, sérieuse et évolutive, où chacun apprend à son rythme et met ses connaissances en pratique.</p></div>`,
+faq:`<h2>Questions fréquentes</h2>
+<details class="card"><summary><b>Comment m’inscrire à une formation ?</b></summary><p>Appuie sur « S’inscrire par WhatsApp » sur la formation choisie. Ton message part avec le nom de la formation. L’administration valide ensuite ton inscription.</p></details>
+<details class="card"><summary><b>Dois-je créer un compte ?</b></summary><p>Oui, pour accéder aux leçons. Crée ton compte depuis « Connexion », puis attends la validation de ton inscription.</p></details>
+<details class="card"><summary><b>Comment suivre les cours ?</b></summary><p>Une fois ton inscription validée, ouvre la formation depuis « Mon espace » : les leçons, les vidéos et ta progression y sont disponibles, à ton rythme.</p></details>
+<details class="card"><summary><b>Et les modalités de paiement ?</b></summary><p>Aucun paiement n’est fait sur le site. Les modalités te sont communiquées sur WhatsApp au moment de l’inscription.</p></details>
+<details class="card"><summary><b>Y a-t-il des certificats ?</b></summary><p>Les certificats ne sont pas proposés dans cette première version de la plateforme.</p></details>
+<details class="card"><summary><b>J’ai oublié mon mot de passe.</b></summary><p>Sur la page « Connexion », écris ton email puis appuie sur « Mot de passe oublié ? ». Tu recevras un email pour en choisir un nouveau.</p></details>
+<details class="card"><summary><b>Les contenus religieux sont-ils vérifiés ?</b></summary><p>Les références religieuses sont vérifiées et les sujets qui demandent une expertise sont validés par des personnes qualifiées. La plateforme ne présente jamais de réponses générées par IA comme des fatwas.</p></details>`,
+contact:`<h2>Contact</h2><div class="card"><p>Une question ? Écris-nous.</p><p><a class="btn" href="${wa("Bonjour, j’ai une question sur l’Académie R-A Nour.")}" target="_blank" rel="noopener">Écrire sur WhatsApp</a></p><p>WhatsApp : +224 610 71 18 87<br>Email : <a href="mailto:raghuialioutech@gmail.com">raghuialioutech@gmail.com</a><br>Conakry, République de Guinée</p></div>`,
+mentions:`<h2>Mentions légales</h2><div class="card"><p><b>Éditeur du site :</b> Académie R-A Nour, Conakry, République de Guinée.<br><b>Responsable de la publication :</b> Kadiatou.<br><b>Contact :</b> raghuialioutech@gmail.com · WhatsApp +224 610 71 18 87.</p><p><b>Hébergement :</b> le site est hébergé par Cloudflare, Inc. Les comptes et les données sont gérés par Supabase.</p><p><b>Contenus :</b> les textes, images, logo et vidéos de l’académie sont protégés. Toute reproduction sans autorisation est interdite.</p><p><b>Contenus religieux :</b> ils sont proposés à titre éducatif et ne remplacent pas l’avis d’une personne qualifiée.</p></div>`,
+confidentialite:`<h2>Politique de confidentialité</h2><div class="card"><p><b>Données collectées :</b> nom, adresse email, mot de passe (chiffré), formations suivies, progression et réponses aux exercices.</p><p><b>Pourquoi :</b> gérer ton compte, valider ton inscription, te donner accès aux formations et suivre ta progression.</p><p><b>Qui y accède :</b> toi, les formateurs de tes formations et l’administration. Tes données ne sont jamais vendues.</p><p><b>Où elles sont stockées :</b> chez Supabase, avec des règles d’accès qui limitent chaque personne à ses propres données.</p><p><b>Tes droits :</b> tu peux demander l’accès, la correction ou la suppression de ton compte en écrivant à raghuialioutech@gmail.com.</p><p><b>WhatsApp :</b> les messages envoyés par WhatsApp sont soumis aux conditions de WhatsApp.</p></div>`
+});
+
 function route(){
+  if(rec)return recover();
   const h=location.hash||"#accueil";
   if(h==="#formations")formations();
   else if(h.startsWith("#formation/"))course(h.slice(11));
   else if(h==="#espace")espace();
+  else if(PAGES[h.slice(1)])app.innerHTML=PAGES[h.slice(1)];
   else home();
   window.scrollTo(0,0);
 }
